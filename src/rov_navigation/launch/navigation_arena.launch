@@ -1,0 +1,48 @@
+<launch>
+  <arg name="gui" default="true"/>
+  <arg name="rviz" default="true"/>
+  <arg name="paused" default="false"/>
+  <arg name="world_name" default="$(find rov_navigation)/worlds/navigation_arena.world"/>
+  <arg name="obstacle_config" default="$(find rov_navigation)/config/obstacle_course.yaml"/>
+  <arg name="start_north" default="0.0"/>
+  <arg name="start_east" default="-8.0"/>
+  <arg name="start_depth" default="20.0"/>
+
+  <include file="$(find gazebo_ros)/launch/empty_world.launch">
+    <arg name="world_name" value="$(arg world_name)"/>
+    <arg name="paused" value="$(arg paused)"/>
+    <arg name="use_sim_time" value="true"/>
+    <arg name="gui" value="$(arg gui)"/>
+    <arg name="headless" value="false"/>
+    <arg name="debug" value="false"/>
+    <arg name="verbose" value="false"/>
+  </include>
+
+  <include file="$(find uuv_assistants)/launch/publish_world_ned_frame.launch"/>
+
+  <!-- Gazebo is ENU: x=East, y=North, z=-Down. -->
+  <include file="$(find rov_navigation)/launch/upload_rexrov_oberon7_sonar.launch">
+    <arg name="namespace" value="rexrov"/>
+    <arg name="x" value="$(arg start_east)"/>
+    <arg name="y" value="$(arg start_north)"/>
+    <arg name="z" value="-$(arg start_depth)"/>
+    <arg name="yaw" value="0.0"/>
+  </include>
+
+  <node pkg="rov_navigation" type="obstacle_manager.py" name="obstacle_manager" output="screen">
+    <param name="config" value="$(arg obstacle_config)"/>
+  </node>
+
+  <node pkg="rov_navigation" type="sonar_mapping.py" name="sonar_mapping" output="screen">
+    <param name="config" value="$(arg obstacle_config)"/>
+    <param name="sonar_topic" value="/rexrov/sonar"/>
+    <param name="sonar_frame" value="rexrov/sonar_link"/>
+  </node>
+
+  <node pkg="rov_navigation" type="astar_planner.py" name="astar_planner" output="screen">
+    <param name="config" value="$(arg obstacle_config)"/>
+  </node>
+
+  <node if="$(arg rviz)" pkg="rviz" type="rviz" name="rov_navigation_rviz"
+        args="-d $(find rov_navigation)/rviz/navigation.rviz" output="screen"/>
+</launch>

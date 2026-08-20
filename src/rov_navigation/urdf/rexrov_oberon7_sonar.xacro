@@ -1,0 +1,145 @@
+<?xml version="1.0"?>
+<!-- RexROV/Oberon7 with DAVE's simulated horizontal forward-looking sonar. -->
+<robot name="rexrov" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="debug" default="0"/>
+  <xacro:arg name="namespace" default="rexrov"/>
+  <xacro:arg name="inertial_reference_frame" default="world"/>
+
+  <xacro:include filename="$(find rexrov_description)/urdf/rexrov_base.xacro"/>
+  <xacro:include filename="$(find uuv_descriptions)/urdf/rexrov.gazebo.xacro"/>
+  <xacro:include filename="$(find dave_oberon7_description)/urdf/oberon7_default.xacro"/>
+
+  <!-- GPU ray sonar: fixed joint and full frame name keep TF/RViz coherent. -->
+  <link name="$(arg namespace)/sonar_link">
+    <inertial>
+      <mass value="0.015"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <inertia ixx="0.00001" ixy="0" ixz="0" iyy="0.00001" iyz="0" izz="0.00001"/>
+    </inertial>
+    <visual>
+      <geometry>
+        <mesh filename="file://$(find uuv_sensor_ros_plugins)/meshes/m450-130.dae" scale="1 1 1"/>
+      </geometry>
+    </visual>
+  </link>
+  <joint name="$(arg namespace)_sonar_joint" type="fixed">
+    <origin xyz="1.15 0 0.25" rpy="0 0 0"/>
+    <parent link="$(arg namespace)/base_link"/>
+    <child link="$(arg namespace)/sonar_link"/>
+  </joint>
+  <gazebo reference="$(arg namespace)/sonar_link">
+    <sensor name="forward_multibeam_sonar" type="gpu_ray">
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <update_rate>25</update_rate>
+      <ray>
+        <scan>
+          <horizontal>
+            <samples>768</samples>
+            <resolution>1</resolution>
+            <min_angle>-1.135</min_angle>
+            <max_angle>1.135</max_angle>
+          </horizontal>
+        </scan>
+        <range>
+          <min>1.0</min>
+          <max>100.0</max>
+          <resolution>0.01</resolution>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.027</stddev>
+        </noise>
+      </ray>
+      <plugin name="forward_multibeam_sonar_controller" filename="libgazebo_ros_gpu_laser.so">
+        <robotNamespace>/$(arg namespace)</robotNamespace>
+        <topicName>sonar</topicName>
+        <frameName>$(arg namespace)/sonar_link</frameName>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- A low-rate imaging sonar for RViz. It is independent of the GPU ray
+       scanner above, which remains dedicated to obstacle mapping. -->
+  <link name="$(arg namespace)/forward_sonar_link">
+    <inertial>
+      <mass value="0.015"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <inertia ixx="0.00001" ixy="0" ixz="0" iyy="0.00001" iyz="0" izz="0.00001"/>
+    </inertial>
+    <visual>
+      <geometry>
+        <mesh filename="file://$(find uuv_sensor_ros_plugins)/meshes/oe14-372.dae" scale="1 1 1"/>
+      </geometry>
+    </visual>
+  </link>
+  <joint name="$(arg namespace)_forward_sonar_joint" type="fixed">
+    <origin xyz="1.15 0 0.25" rpy="0 0.10 0"/>
+    <parent link="$(arg namespace)/base_link"/>
+    <child link="$(arg namespace)/forward_sonar_link"/>
+  </joint>
+  <link name="$(arg namespace)/forward_sonar_optical_frame"/>
+  <joint name="$(arg namespace)_forward_sonar_optical_joint" type="fixed">
+    <origin xyz="0 0 0" rpy="-1.57079632679 0 -1.57079632679"/>
+    <parent link="$(arg namespace)/forward_sonar_link"/>
+    <child link="$(arg namespace)/forward_sonar_optical_frame"/>
+  </joint>
+  <gazebo reference="$(arg namespace)/forward_sonar_link">
+    <sensor name="forward_sonar_image" type="depth">
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <update_rate>5</update_rate>
+      <camera>
+        <horizontal_fov>1.5708</horizontal_fov>
+        <image>
+          <width>384</width>
+          <height>240</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.20</near>
+          <far>17.0</far>
+        </clip>
+      </camera>
+      <plugin filename="libimage_sonar_ros_plugin.so" name="forward_sonar_image_controller">
+        <robotNamespace>/$(arg namespace)</robotNamespace>
+        <cameraName>forward_sonar</cameraName>
+        <frameName>$(arg namespace)/forward_sonar_optical_frame</frameName>
+        <imageTopicName>image_raw</imageTopicName>
+        <cameraInfoTopicName>camera_info</cameraInfoTopicName>
+        <pointCloudTopicName>points</pointCloudTopicName>
+        <depthImageTopicName>depth/image_raw</depthImageTopicName>
+        <depthImageCameraInfoTopicName>depth/camera_info</depthImageCameraInfoTopicName>
+        <pointCloudCutoff>0.40</pointCloudCutoff>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <xacro:rexrov_base
+      namespace="$(arg namespace)"
+      inertial_reference_frame="$(arg inertial_reference_frame)">
+    <gazebo>
+      <plugin name="uuv_plugin" filename="libuuv_underwater_object_ros_plugin.so">
+        <fluid_density>1028.0</fluid_density>
+        <flow_velocity_topic>hydrodynamics/current_velocity</flow_velocity_topic>
+        <debug>$(arg debug)</debug>
+        <xacro:rexrov_hydro_model namespace="$(arg namespace)"/>
+        <xacro:oberon7_hydro_model namespace="oberon7"/>
+      </plugin>
+    </gazebo>
+  </xacro:rexrov_base>
+
+  <xacro:oberon7 namespace="oberon7" parent="$(arg namespace)/base_link">
+    <origin xyz="1.3 -0.5 -0.615" rpy="0 0 0"/>
+  </xacro:oberon7>
+
+  <gazebo>
+    <plugin name="gazebo_ros_control" filename="libgazebo_ros_control.so">
+      <robotNamespace>/$(arg namespace)</robotNamespace>
+      <robotParam>/$(arg namespace)/robot_description</robotParam>
+    </plugin>
+  </gazebo>
+
+  <xacro:default_joint_state_publisher namespace="$(arg namespace)" update_rate="50"/>
+</robot>

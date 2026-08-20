@@ -1,0 +1,11 @@
+{
+  "frame": "relative_ned",
+  "acceptance_radius_m": 0.20,
+  "depth_tolerance_m": 0.25,
+  "waypoints": [
+    [1.0, 0.0, 0.0],
+    [1.0, 1.0, 0.0],
+    [0.0, 1.0, 0.0],
+    [0.0, 0.0, 0.0]
+  ]
+}
